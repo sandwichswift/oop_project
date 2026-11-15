@@ -78,4 +78,3 @@ class GameController:
 
     def _result(self, ok: bool, message: str) -> ActionResult:
         return ActionResult(ok, message, self._session.view() if self._session else None)
-

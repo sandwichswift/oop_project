@@ -19,4 +19,3 @@ python -m unittest discover -s tests -v
 ```
 
 [W1 需求清单、架构和验收记录](docs/w1-design.md)跟踪课程第一阶段的要求与后续工作。
-

@@ -81,4 +81,3 @@ class GomokuTest(unittest.TestCase):
         self.assertIs(result.view.phase, Phase.DRAW)
         self.assertIsNone(result.view.winner)
         self.assertFalse(self.game.play(0, 0).ok)
-

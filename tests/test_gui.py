@@ -33,4 +33,3 @@ class GuiTest(unittest.TestCase):
                 self.assertEqual(board.itemcget(stones[1], "fill"), "#fffdf5")
                 self.assertEqual(window._status.get(), "黑方行棋")
                 panel.destroy()
-

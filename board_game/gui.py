@@ -125,4 +125,3 @@ class GameWindow:
             self._status.set("黑方获胜" if view.winner is Stone.BLACK else "白方获胜")
         else:
             self._status.set("黑方行棋" if view.turn is Stone.BLACK else "白方行棋")
-

@@ -30,4 +30,3 @@ class GomokuRules(GameRules):
             count += 1
             row, col = row + dr, col + dc
         return count
-
