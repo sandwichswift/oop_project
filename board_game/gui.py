@@ -1,0 +1,128 @@
+import tkinter as tk
+from tkinter import ttk
+
+from .game import ActionResult, GameController
+from .model import GameView, Phase, Stone
+
+
+class BoardCanvas(tk.Canvas):
+    def __init__(self, parent: tk.Misc, on_move):
+        self._extent = 460
+        self._margin = 24
+        super().__init__(
+            parent, width=self._extent, height=self._extent,
+            background="#e8bc7b", highlightthickness=0,
+        )
+        self._size = 0
+        self._on_move = on_move
+        self.bind("<Button-1>", self._click)
+
+    @property
+    def _step(self) -> float:
+        return (self._extent - 2 * self._margin) / (self._size - 1)
+
+    def position_at(self, x: int, y: int) -> tuple[int, int] | None:
+        if not self._size:
+            return None
+        col = (x - self._margin) / self._step
+        row = (y - self._margin) / self._step
+        target_row, target_col = round(row), round(col)
+        if (
+            0 <= target_row < self._size and 0 <= target_col < self._size
+            and abs(row - target_row) <= 0.4 and abs(col - target_col) <= 0.4
+        ):
+            return target_row, target_col
+        return None
+
+    def _click(self, event: tk.Event) -> None:
+        position = self.position_at(event.x, event.y)
+        self._on_move(position)
+
+    def render(self, view: GameView) -> None:
+        self._size = view.size
+        self.delete("all")
+        start, end = self._margin, self._extent - self._margin
+        for index in range(view.size):
+            point = start + index * self._step
+            self.create_line(start, point, end, point, fill="#644b32", tags="grid")
+            self.create_line(point, start, point, end, fill="#644b32", tags="grid")
+
+        radius = 0.4 * self._step
+        for row, cells in enumerate(view.cells):
+            for col, stone in enumerate(cells):
+                if stone is None:
+                    continue
+                x = start + col * self._step
+                y = start + row * self._step
+                color = "#242424" if stone is Stone.BLACK else "#fffdf5"
+                self.create_oval(
+                    x - radius, y - radius, x + radius, y + radius,
+                    fill=color, outline="#453a2d", tags="stone",
+                )
+
+
+class GameWindow:
+    def __init__(self, root: tk.Tk | tk.Toplevel, controller: GameController):
+        self._controller = controller
+        self._size = tk.StringVar(root, "15")
+        self._status = tk.StringVar(root, "尚未开局")
+        self._feedback = tk.StringVar(root, "请选择棋盘大小，然后开局。")
+        self._show_help = tk.BooleanVar(root, True)
+        root.title("棋类对战平台 · 五子棋")
+        root.resizable(False, False)
+        self._build(root)
+
+    def _build(self, root: tk.Tk | tk.Toplevel) -> None:
+        panel = ttk.Frame(root, padding=16)
+        panel.grid()
+        toolbar = ttk.Frame(panel)
+        toolbar.grid(sticky="ew", pady=(0, 10))
+        ttk.Label(toolbar, text="五子棋 · 棋盘大小").pack(side="left", padx=(0, 8))
+        ttk.Combobox(
+            toolbar, textvariable=self._size, values=tuple(range(8, 20)),
+            state="readonly", width=4,
+        ).pack(side="left")
+        ttk.Button(toolbar, text="开局", command=self._start).pack(side="left", padx=6)
+        ttk.Button(toolbar, text="重开", command=self._restart).pack(side="left")
+        ttk.Checkbutton(
+            toolbar, text="操作提示", variable=self._show_help, command=self._toggle_help,
+        ).pack(side="right")
+
+        self.board = BoardCanvas(panel, self._play)
+        self.board.grid(row=1)
+        ttk.Label(panel, textvariable=self._status).grid(row=2, sticky="w", pady=(10, 0))
+        ttk.Label(panel, textvariable=self._feedback).grid(row=3, sticky="w")
+        self._help = ttk.Label(panel, text="点击棋盘交叉点落子，黑方先行。")
+        self._help.grid(row=4, sticky="w")
+
+    def _toggle_help(self) -> None:
+        if self._show_help.get():
+            self._help.grid()
+        else:
+            self._help.grid_remove()
+
+    def _start(self) -> None:
+        self._render(self._controller.new_game("gomoku", int(self._size.get())))
+
+    def _restart(self) -> None:
+        self._render(self._controller.restart())
+
+    def _play(self, position: tuple[int, int] | None) -> None:
+        if position is None:
+            self._feedback.set("请在开局后点击棋盘交叉点。")
+            return
+        self._render(self._controller.play(*position))
+
+    def _render(self, result: ActionResult) -> None:
+        self._feedback.set(result.message)
+        view = result.view
+        if not result.ok or view is None:
+            return
+        self.board.render(view)
+        if view.phase is Phase.DRAW:
+            self._status.set("平局")
+        elif view.phase is Phase.WON:
+            self._status.set("黑方获胜" if view.winner is Stone.BLACK else "白方获胜")
+        else:
+            self._status.set("黑方行棋" if view.turn is Stone.BLACK else "白方行棋")
+
