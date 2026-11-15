@@ -1,3 +1,5 @@
+"""构建 Tkinter 窗口，将鼠标与按钮事件转换为控制器操作。"""
+
 import tkinter as tk
 from tkinter import ttk
 
@@ -6,6 +8,8 @@ from .model import GameView, Phase, Stone
 
 
 class BoardCanvas(tk.Canvas):
+    """根据快照绘制棋盘和棋子，并把鼠标位置转换为棋盘行列。"""
+
     def __init__(self, parent: tk.Misc, on_move):
         self._extent = 460
         self._margin = 24
@@ -13,20 +17,25 @@ class BoardCanvas(tk.Canvas):
             parent, width=self._extent, height=self._extent,
             background="#e8bc7b", highlightthickness=0,
         )
+        # 零表示尚未绘制棋盘，此时鼠标点击没有可映射的落点。
         self._size = 0
         self._on_move = on_move
         self.bind("<Button-1>", self._click)
 
     @property
     def _step(self) -> float:
+        # 每条轴上有 size 个交叉点，因此两端之间有 size - 1 段间距。
         return (self._extent - 2 * self._margin) / (self._size - 1)
 
     def position_at(self, x: int, y: int) -> tuple[int, int] | None:
+        """将画布像素映射到最近的交叉点，点击未命中时返回 None。"""
         if not self._size:
             return None
+        # 先减去画布留白，再用线距换算。横向像素对应列，纵向像素对应行。
         col = (x - self._margin) / self._step
         row = (y - self._margin) / self._step
         target_row, target_col = round(row), round(col)
+        # 两个方向都须落在线距的 40% 以内，避免点在格子中间时误落子。
         if (
             0 <= target_row < self._size and 0 <= target_col < self._size
             and abs(row - target_row) <= 0.4 and abs(col - target_col) <= 0.4
@@ -39,6 +48,7 @@ class BoardCanvas(tk.Canvas):
         self._on_move(position)
 
     def render(self, view: GameView) -> None:
+        """用最新快照重绘整个棋盘，开局、重开和落子共用此流程。"""
         self._size = view.size
         self.delete("all")
         start, end = self._margin, self._extent - self._margin
@@ -47,6 +57,7 @@ class BoardCanvas(tk.Canvas):
             self.create_line(start, point, end, point, fill="#644b32", tags="grid")
             self.create_line(point, start, point, end, fill="#644b32", tags="grid")
 
+        # 棋子半径随线距缩放，使相邻棋子在不同尺寸下都留有间隙。
         radius = 0.4 * self._step
         for row, cells in enumerate(view.cells):
             for col, stone in enumerate(cells):
@@ -62,6 +73,8 @@ class BoardCanvas(tk.Canvas):
 
 
 class GameWindow:
+    """组织窗口组件、转发用户操作，并展示控制器返回的局面和消息。"""
+
     def __init__(self, root: tk.Tk | tk.Toplevel, controller: GameController):
         self._controller = controller
         self._size = tk.StringVar(root, "15")
@@ -73,6 +86,7 @@ class GameWindow:
         self._build(root)
 
     def _build(self, root: tk.Tk | tk.Toplevel) -> None:
+        """依次构造工具栏、棋盘、对局状态、操作反馈和帮助提示。"""
         panel = ttk.Frame(root, padding=16)
         panel.grid()
         toolbar = ttk.Frame(panel)
@@ -99,6 +113,7 @@ class GameWindow:
         if self._show_help.get():
             self._help.grid()
         else:
+            # 隐藏组件时保留原有布局参数，重新显示时仍位于原来的行。
             self._help.grid_remove()
 
     def _start(self) -> None:
@@ -108,12 +123,14 @@ class GameWindow:
         self._render(self._controller.restart())
 
     def _play(self, position: tuple[int, int] | None) -> None:
+        # 点击未映射到交叉点属于界面输入问题，在此直接给出反馈。
         if position is None:
             self._feedback.set("请在开局后点击棋盘交叉点。")
             return
         self._render(self._controller.play(*position))
 
     def _render(self, result: ActionResult) -> None:
+        """每次操作都展示反馈，成功时根据返回的局面更新棋盘和状态栏。"""
         self._feedback.set(result.message)
         view = result.view
         if not result.ok or view is None:

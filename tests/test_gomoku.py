@@ -1,3 +1,5 @@
+"""通过控制器的公开方法验证开局、落子、重开与终局。"""
+
 import unittest
 
 from board_game.game import GameController, GameFactory
@@ -5,10 +7,13 @@ from board_game.model import Phase, Stone
 
 
 class GomokuTest(unittest.TestCase):
+    """用实际的黑白交替落子构造局面，覆盖规则与会话的配合。"""
+
     def setUp(self):
         self.game = GameController(GameFactory())
 
     def test_board_size_and_new_game_errors(self):
+        # 每个合法尺寸使用新控制器，避免进行中的对局阻止再次开局。
         for size in range(8, 20):
             with self.subTest(size=size):
                 result = GameController(GameFactory()).new_game("gomoku", size)
@@ -31,6 +36,7 @@ class GomokuTest(unittest.TestCase):
         self.assertIs(after.turn, Stone.WHITE)
         self.assertIs(after.cells[0][0], Stone.BLACK)
 
+        # 比较整份快照，确认拒绝占位、越界和类型错误的坐标后局面及轮次都保留。
         for position in ((0, 0), (-1, 0), (8, 7), (0, 8), (0, "1")):
             with self.subTest(position=position):
                 result = self.game.play(*position)
@@ -49,11 +55,13 @@ class GomokuTest(unittest.TestCase):
         self.assertIs(result.view.turn, Stone.BLACK)
 
     def test_four_win_directions_and_terminal_move(self):
+        # 白方在底行间隔落子，保持双方轮流行棋，且这些白子不会自行连成五子。
         spare = [(7, 0), (7, 2), (7, 4), (7, 6)]
         for dr, dc, offset in ((0, 1, 0), (1, 0, 0), (1, 1, 0), (1, -1, 4)):
             with self.subTest(direction=(dr, dc)):
                 game = GameController(GameFactory())
                 game.new_game("gomoku", 8)
+                # 黑方先占两侧，最后补中心，验证规则会合并落点两端的同色棋子。
                 line = [(i * dr, offset + i * dc) for i in (0, 1, 3, 4, 2)]
                 for black, white in zip(line[:4], spare, strict=True):
                     self.assertTrue(game.play(*black).ok)
@@ -69,6 +77,8 @@ class GomokuTest(unittest.TestCase):
 
     def test_full_board_draw(self):
         self.game.new_game("gomoku", 8)
+        # 每行按两格一组交替颜色，相邻行反转颜色。
+        # 满盘时两色各占 32 格，横、竖和斜线均没有五连。
         black, white = [], []
         for row in range(8):
             for col in range(8):
