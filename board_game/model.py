@@ -31,7 +31,7 @@ class Board:
             raise ValueError("棋盘大小必须是 8 至 19 的整数。")
         self._size = size
         self._cells: list[list[Stone | None]] = [[None] * size for _ in range(size)]
-        # 随落子维护占用数，判断满盘时可以直接比较棋盘容量。
+        # 落子与提子时更新占用数，判断满盘时可以直接比较棋盘容量。
         self._occupied = 0
 
     @property
@@ -61,9 +61,36 @@ class Board:
         self._cells[row][col] = stone
         self._occupied += 1
 
+    def remove(self, row: int, col: int) -> None:
+        """取走一个已被提掉的棋子，同时维护棋盘占用数。"""
+        if self.at(row, col) is None:
+            raise ValueError("该位置没有棋子。")
+        self._cells[row][col] = None
+        self._occupied -= 1
+
     def snapshot(self) -> tuple[tuple[Stone | None, ...], ...]:
         """将各行复制成不可变元组，让已发出的局面独立于后续落子。"""
         return tuple(tuple(row) for row in self._cells)
+
+
+@dataclass(frozen=True)
+class GoScore:
+    """围棋双方盘上棋子、围住的空点、中立点和白贴目。"""
+
+    black_stones: int
+    white_stones: int
+    black_area: int
+    white_area: int
+    neutral: int
+    komi: float = 7.5
+
+    @property
+    def black_total(self) -> int:
+        return self.black_stones + self.black_area
+
+    @property
+    def white_total(self) -> float:
+        return self.white_stones + self.white_area + self.komi
 
 
 @dataclass(frozen=True)
@@ -75,6 +102,8 @@ class GameView:
     turn: Stone | None
     phase: Phase
     winner: Stone | None
+    allows_pass: bool = False
+    score: GoScore | None = None
 
     @property
     def size(self) -> int:

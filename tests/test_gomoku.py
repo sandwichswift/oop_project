@@ -25,7 +25,7 @@ class GomokuTest(unittest.TestCase):
                 result = self.game.new_game("gomoku", size)
                 self.assertFalse(result.ok)
                 self.assertIsNone(result.view)
-        self.assertFalse(self.game.new_game("go", 8).ok)
+        self.assertFalse(self.game.new_game("unknown", 8).ok)
 
     def test_turns_and_invalid_moves(self):
         self.assertFalse(self.game.play(0, 0).ok)

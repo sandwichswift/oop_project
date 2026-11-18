@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 
-from .model import Board, GameView, Phase, Stone
-from .rules import GameRules, GomokuRules
+from .go import GoRules
+from .model import Board, GameView, GoScore, Phase, Stone
+from .rules import GameRules, GomokuRules, RuleResult
 
 
 class GameSession:
@@ -16,21 +17,38 @@ class GameSession:
         self._turn: Stone | None = Stone.BLACK
         self._phase = Phase.PLAYING
         self._winner: Stone | None = None
+        self._score: GoScore | None = None
 
     def play(self, row: int, col: int) -> None:
         """提交当前玩家的一手棋。规则校验成功后才更新对局状态。"""
-        stone = self._turn
-        if stone is None:
+        stone = self._require_turn()
+        self._finish_turn(self._rules.play(self._board, row, col, stone), stone)
+
+    def pass_turn(self) -> None:
+        """向当前棋种提交虚着，沿用落子后的轮次和终局更新流程。"""
+        stone = self._require_turn()
+        self._finish_turn(self._rules.pass_turn(self._board, stone), stone)
+
+    def _require_turn(self) -> Stone:
+        if self._turn is None:
             raise ValueError("对局已结束，请开新局。")
-        self._phase = self._rules.play(self._board, row, col, stone)
-        # 胜方是完成终局落子的玩家。平局和胜局都清空行棋方。
-        self._winner = stone if self._phase is Phase.WON else None
+        return self._turn
+
+    def _finish_turn(self, result: RuleResult, stone: Stone) -> None:
+        # 胜方由规则返回，围棋的结算结果可能与最后行动的一方不同。
+        self._score = result.score
+        self._winner = result.winner
+        if self._winner is not None:
+            self._phase = Phase.WON
+        elif result.draw:
+            self._phase = Phase.DRAW
         self._turn = stone.opponent() if self._phase is Phase.PLAYING else None
 
     def view(self) -> GameView:
         """创建某一时刻的对局快照，供界面显示和测试断言使用。"""
         return GameView(
-            self._game_type, self._board.snapshot(), self._turn, self._phase, self._winner
+            self._game_type, self._board.snapshot(), self._turn, self._phase,
+            self._winner, self._rules.allows_pass, self._score,
         )
 
 
@@ -38,13 +56,13 @@ class GameFactory:
     """按棋种选择规则，并为每局创建独立的棋盘和会话。"""
 
     def __init__(self) -> None:
-        # 五子棋规则实例本身没有对局状态，同一工厂创建的棋局可复用它。
-        self._rules = {"gomoku": GomokuRules()}
+        # 登记规则构造器，每局独占围棋的重复局面和虚着记录。
+        self._rules = {"gomoku": GomokuRules, "go": GoRules}
 
     def create(self, game_type: str, size: int) -> GameSession:
         if game_type not in self._rules:
-            raise ValueError("当前版本支持五子棋。")
-        return GameSession(game_type, Board(size), self._rules[game_type])
+            raise ValueError("未知棋种，请选择五子棋或围棋。")
+        return GameSession(game_type, Board(size), self._rules[game_type]())
 
 
 @dataclass(frozen=True)
@@ -85,6 +103,16 @@ class GameController:
         except ValueError as error:
             return self._result(False, str(error))
         return self._result(True, "落子成功。")
+
+    def pass_turn(self) -> ActionResult:
+        """由当前棋种处理虚着，控制器只统一返回成功或错误反馈。"""
+        if self._session is None:
+            return self._result(False, "请先开局。")
+        try:
+            self._session.pass_turn()
+        except ValueError as error:
+            return self._result(False, str(error))
+        return self._result(True, "虚着成功。")
 
     def _start(self, game_type: str, size: int, message: str) -> ActionResult:
         try:
