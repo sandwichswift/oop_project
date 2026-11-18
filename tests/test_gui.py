@@ -39,3 +39,25 @@ class GuiTest(unittest.TestCase):
                 self.assertEqual(board.itemcget(stones[1], "fill"), "#fffdf5")
                 self.assertEqual(window._status.get(), "黑方行棋")
                 panel.destroy()
+
+    def test_go_selector_capture_and_pass_button(self):
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        window = GameWindow(root, GameController(GameFactory()))
+        self.assertTrue(window._pass_button.instate(["disabled"]))
+        window._game.set("围棋")
+        window._size.set("8")
+        window._start()
+        root.update()
+        self.assertTrue(window._pass_button.instate(["!disabled"]))
+        # 在 8 线棋盘用真实鼠标事件提掉角上的白棋。
+        for x, y in ((83, 24), (24, 24), (24, 83)):
+            window.board.event_generate("<Button-1>", x=x, y=y)
+        root.update()
+        self.assertEqual(len(window.board.find_withtag("stone")), 2)
+        window._pass_button.invoke()
+        window._pass_button.invoke()
+        self.assertEqual(window._status.get(), "黑方获胜")
+        self.assertIn("黑 64", window._score.get())
+        self.assertIn("白 7.5", window._score.get())
+        self.assertTrue(window._pass_button.instate(["disabled"]))

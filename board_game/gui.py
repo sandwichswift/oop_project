@@ -78,10 +78,13 @@ class GameWindow:
     def __init__(self, root: tk.Tk | tk.Toplevel, controller: GameController):
         self._controller = controller
         self._size = tk.StringVar(root, "15")
+        self._game = tk.StringVar(root, "五子棋")
+        self._game_types = {"五子棋": "gomoku", "围棋": "go"}
+        self._score = tk.StringVar(root, "")
         self._status = tk.StringVar(root, "尚未开局")
-        self._feedback = tk.StringVar(root, "请选择棋盘大小，然后开局。")
+        self._feedback = tk.StringVar(root, "请选择棋种和棋盘大小，然后开局。")
         self._show_help = tk.BooleanVar(root, True)
-        root.title("棋类对战平台 · 五子棋")
+        root.title("棋类对战平台")
         root.resizable(False, False)
         self._build(root)
 
@@ -91,13 +94,21 @@ class GameWindow:
         panel.grid()
         toolbar = ttk.Frame(panel)
         toolbar.grid(sticky="ew", pady=(0, 10))
-        ttk.Label(toolbar, text="五子棋 · 棋盘大小").pack(side="left", padx=(0, 8))
+        ttk.Combobox(
+            toolbar, textvariable=self._game, values=tuple(self._game_types),
+            state="readonly", width=6,
+        ).pack(side="left")
+        ttk.Label(toolbar, text="尺寸").pack(side="left", padx=(8, 4))
         ttk.Combobox(
             toolbar, textvariable=self._size, values=tuple(range(8, 20)),
             state="readonly", width=4,
         ).pack(side="left")
         ttk.Button(toolbar, text="开局", command=self._start).pack(side="left", padx=6)
         ttk.Button(toolbar, text="重开", command=self._restart).pack(side="left")
+        self._pass_button = ttk.Button(
+            toolbar, text="虚着", command=self._pass, state="disabled",
+        )
+        self._pass_button.pack(side="left", padx=6)
         ttk.Checkbutton(
             toolbar, text="操作提示", variable=self._show_help, command=self._toggle_help,
         ).pack(side="right")
@@ -108,6 +119,7 @@ class GameWindow:
         ttk.Label(panel, textvariable=self._feedback).grid(row=3, sticky="w")
         self._help = ttk.Label(panel, text="点击棋盘交叉点落子，黑方先行。")
         self._help.grid(row=4, sticky="w")
+        ttk.Label(panel, textvariable=self._score).grid(row=5, sticky="w")
 
     def _toggle_help(self) -> None:
         if self._show_help.get():
@@ -117,10 +129,14 @@ class GameWindow:
             self._help.grid_remove()
 
     def _start(self) -> None:
-        self._render(self._controller.new_game("gomoku", int(self._size.get())))
+        game_type = self._game_types[self._game.get()]
+        self._render(self._controller.new_game(game_type, int(self._size.get())))
 
     def _restart(self) -> None:
         self._render(self._controller.restart())
+
+    def _pass(self) -> None:
+        self._render(self._controller.pass_turn())
 
     def _play(self, position: tuple[int, int] | None) -> None:
         # 点击未映射到交叉点属于界面输入问题，在此直接给出反馈。
@@ -136,6 +152,21 @@ class GameWindow:
         if not result.ok or view is None:
             return
         self.board.render(view)
+        self._pass_button["state"] = (
+            "normal" if view.allows_pass and view.phase is Phase.PLAYING else "disabled"
+        )
+        self._help["text"] = (
+            "点击交叉点落子。围棋双方虚着前请在行棋中提去死子。"
+            if view.allows_pass else "点击棋盘交叉点落子，黑方先行。"
+        )
+        score = view.score
+        self._score.set(
+            "" if score is None else (
+                f"黑 {score.black_total:g} = {score.black_stones} 子 + {score.black_area} 空\n"
+                f"白 {score.white_total:g} = {score.white_stones} 子 + {score.white_area} 空"
+                f" + 贴目 {score.komi:g}　中立 {score.neutral} 点"
+            )
+        )
         if view.phase is Phase.DRAW:
             self._status.set("平局")
         elif view.phase is Phase.WON:
