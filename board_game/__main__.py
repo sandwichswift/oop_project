@@ -1,16 +1,28 @@
-"""通过 python -m board_game 启动桌面客户端。"""
+"""启动桌面窗口或控制台客户端。"""
 
-import tkinter as tk
+import argparse
+import sys
 
 from .game import GameController, GameFactory
-from .gui import GameWindow
 
 
 def main() -> None:
-    """装配规则工厂、对局控制器和主窗口，再进入 Tkinter 事件循环。"""
-    root = tk.Tk()
-    GameWindow(root, GameController(GameFactory()))
-    root.mainloop()
+    parser = argparse.ArgumentParser(description="本地双人棋类对战平台")
+    parser.add_argument("--cli", action="store_true", help="使用键盘命令进行对局")
+    options = parser.parse_args()
+    controller = GameController(GameFactory())
+    if options.cli:
+        from .ui.console import Console
+
+        Console(controller, sys.stdin, sys.stdout).run()
+    else:
+        import tkinter as tk
+
+        from .ui.desktop import GameWindow
+
+        root = tk.Tk()
+        GameWindow(root, controller)
+        root.mainloop()
 
 
 if __name__ == "__main__":
