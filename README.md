@@ -20,7 +20,8 @@ python -m board_game --cli
 | 位置 | 内容 |
 | --- | --- |
 | `board_game/__main__.py` | 桌面和控制台的启动入口 |
-| `board_game/model.py`、`rules.py`、`go.py` | 棋盘与快照、规则接口及两种棋种规则 |
+| `board_game/model.py` | 棋盘、枚举、局面快照、计分与棋谱 |
+| `board_game/rules.py` | 共用规则接口、五子棋规则和围棋规则 |
 | `board_game/session.py`、`game.py` | 对局会话、棋谱重放和共用控制器 |
 | `board_game/storage.py` | JSON 棋谱解析和文件写入 |
 | `board_game/ui/` | Tkinter 界面、控制台及共用显示文本 |
@@ -35,5 +36,6 @@ python -m unittest discover -s tests -v
 ```
 
 - [第一阶段设计文档与验收记录](docs/stage1-design.md)
+- [详细 UML 类图、设计模式与工程实践](docs/architecture.md)
 - [第一阶段演示视频](docs/demo/stage1.mp4)
 - [W1 设计记录](docs/w1-design.md) · [W2 设计记录](docs/w2-design.md)
