@@ -1,16 +1,32 @@
 # 棋类对战平台
 
-W2 可运行版本提供本地双人五子棋和围棋。选择棋种和 8×8 至 19×19 棋盘后点击「开局」，黑方先行，双方在同一棋盘上点击交叉点落子。「重开」沿用当前棋局的棋种与尺寸。围棋可以虚着，终局显示面积计分明细。
+面向对象程序设计大作业第一阶段。本地双人五子棋和围棋支持 8×8 至 19×19 棋盘。两种客户端共用同一套规则，支持重开、悔棋、认输、保存、读取与提示开关。围棋可以虚着，终局显示计分明细。
 
-## 运行
+## 启动
 
-在仓库根目录运行以下命令。验证环境为 Windows、Python 3.13.9 和 Tk 8.6.15，程序使用 Python 标准库。
+在仓库根目录运行下列命令。验证环境为 Windows、Python 3.13.9 和 Tk 8.6.15，运行只需 Python 标准库。
 
 ```powershell
 python -m board_game
+python -m board_game --cli
 ```
 
-## 测试与设计
+第一条命令打开桌面窗口。选择棋种与尺寸后点「开局」，点击棋盘交叉点落子。「重开」沿用当前对局的棋种与尺寸，清空棋盘并重置悔棋计数。
+
+第二条命令进入控制台。控制台行列从 1 开始，例如 `new gomoku 15`、`move 1 1`、`save "我的棋局.json"`。输入 `help on` 显示命令，输入 `quit` 退出。
+
+## 文件结构
+
+| 位置 | 内容 |
+| --- | --- |
+| `board_game/__main__.py` | 桌面和控制台的启动入口 |
+| `board_game/model.py`、`rules.py`、`go.py` | 棋盘与快照、规则接口及两种棋种规则 |
+| `board_game/session.py`、`game.py` | 对局会话、棋谱重放和共用控制器 |
+| `board_game/storage.py` | JSON 棋谱解析和文件写入 |
+| `board_game/ui/` | Tkinter 界面、控制台及共用显示文本 |
+| `tests/`、`docs/` | 自动化测试、设计文档和演示 |
+
+## 测试与交付
 
 Tkinter 测试需要可创建桌面窗口的会话。
 
@@ -18,5 +34,6 @@ Tkinter 测试需要可创建桌面窗口的会话。
 python -m unittest discover -s tests -v
 ```
 
-- [W1 需求清单、架构和验收记录](docs/w1-design.md)
-- [W2 围棋规则、共用接口和验收记录](docs/w2-design.md)
+- [第一阶段设计文档与验收记录](docs/stage1-design.md)
+- [第一阶段演示视频](docs/demo/stage1.mp4)
+- [W1 设计记录](docs/w1-design.md) · [W2 设计记录](docs/w2-design.md)
