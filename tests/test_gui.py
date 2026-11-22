@@ -3,8 +3,9 @@
 import tkinter as tk
 import unittest
 
-from board_game.game import GameController, GameFactory
-from board_game.gui import GameWindow
+from board_game.game import GameController
+from board_game.session import GameFactory
+from board_game.ui.desktop import GameWindow
 
 
 class GuiTest(unittest.TestCase):

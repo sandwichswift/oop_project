@@ -1,8 +1,7 @@
 """对局状态、棋种工厂和棋谱重放。"""
 
-from .go import GoRules
 from .model import Action, Board, GameRecord, GameView, GoScore, Phase, Stone, UNDO_LIMIT
-from .rules import GameRules, GomokuRules, RuleResult
+from .rules import GameRules, GoRules, GomokuRules, RuleResult
 
 
 class GameSession:
@@ -82,7 +81,6 @@ class GameFactory:
         if game_type not in self._rules:
             raise ValueError("未知棋种，请选择五子棋或围棋。")
         return GameSession(game_type, Board(size), self._rules[game_type](), undo_used)
-
 
     def replay(self, record: GameRecord) -> GameSession:
         """逐手重建棋盘、提子、劫、虚着和终局，同时校验存档中的每一手。"""

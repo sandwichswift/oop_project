@@ -3,7 +3,8 @@
 import argparse
 import sys
 
-from .game import GameController, GameFactory
+from .game import GameController
+from .session import GameFactory
 
 
 def main() -> None:

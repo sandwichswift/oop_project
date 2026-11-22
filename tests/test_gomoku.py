@@ -2,8 +2,9 @@
 
 import unittest
 
-from board_game.game import GameController, GameFactory
+from board_game.game import GameController
 from board_game.model import Phase, Stone
+from board_game.session import GameFactory
 
 
 class GomokuTest(unittest.TestCase):

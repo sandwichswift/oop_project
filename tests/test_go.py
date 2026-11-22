@@ -2,9 +2,10 @@
 
 import unittest
 
-from board_game.game import GameController, GameFactory, GameSession
-from board_game.go import GoRules
+from board_game.game import GameController
 from board_game.model import Board, GoScore, Phase, Stone
+from board_game.rules import GoRules
+from board_game.session import GameFactory, GameSession
 
 
 class GoTest(unittest.TestCase):

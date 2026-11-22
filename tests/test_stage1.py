@@ -8,8 +8,9 @@ import tkinter as tk
 import unittest
 from unittest.mock import patch
 
-from board_game.game import GameController, GameFactory
+from board_game.game import GameController
 from board_game.model import Phase, Stone
+from board_game.session import GameFactory
 from board_game.ui.console import Console
 from board_game.ui.desktop import GameWindow
 
