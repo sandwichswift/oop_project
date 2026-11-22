@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import Literal
 
 
 class Stone(Enum):
@@ -93,6 +94,10 @@ class GoScore:
         return self.white_stones + self.white_area + self.komi
 
 
+# 双方共享次数。每次成功撤销一手才扣除次数，重开后重置。
+UNDO_LIMIT = 3
+
+
 @dataclass(frozen=True)
 class GameView:
     """一次操作后的只读局面。终局时 turn 为空，有胜方时才设置 winner。"""
@@ -104,7 +109,22 @@ class GameView:
     winner: Stone | None
     allows_pass: bool = False
     score: GoScore | None = None
+    resigned: Stone | None = None
+    undo_remaining: int = UNDO_LIMIT
 
     @property
     def size(self) -> int:
         return len(self.cells)
+
+
+Action = tuple[int, int] | Literal["pass", "resign"]
+
+
+@dataclass(frozen=True)
+class GameRecord:
+    """从空盘出发的有效棋谱，用于悔棋回放和版本化存档。"""
+
+    game_type: str
+    size: int
+    actions: tuple[Action, ...]
+    undo_used: int = 0
