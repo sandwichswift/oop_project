@@ -35,7 +35,6 @@ Tkinter 测试需要可创建桌面窗口的会话。
 python -m unittest discover -s tests -v
 ```
 
-- [第一阶段设计文档与验收记录](docs/stage1-design.md)
-- [详细 UML 类图、设计模式与工程实践](docs/architecture.md)
+- [第一阶段设计文档（详细 UML 类图、课程设计模式与验收记录）](docs/stage1-design.md) · [PDF 版](docs/stage1-design.pdf)
 - [第一阶段演示视频](docs/demo/stage1.mp4)
 - [W1 设计记录](docs/w1-design.md) · [W2 设计记录](docs/w2-design.md)
