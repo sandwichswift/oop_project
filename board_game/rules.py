@@ -18,12 +18,16 @@ class RuleResult:
     winner: Stone | None = None
     draw: bool = False
     score: GoScore | None = None
+    skipped: Stone | None = None
 
 
 class GameRules(ABC):
     """规则策略接口，由对局传入当前棋盘、坐标和行棋方。"""
 
     allows_pass = False
+
+    def setup(self, board: Board) -> None:
+        """按棋种设置初始盘面，默认使用空棋盘。"""
 
     def pass_turn(self, board: Board, stone: Stone) -> RuleResult:
         raise ValueError("当前棋种不支持虚着。")
@@ -61,6 +65,78 @@ class GomokuRules(GameRules):
             count += 1
             row, col = row + dr, col + dc
         return count
+
+
+class OthelloRules(GameRules):
+    """固定 8×8 黑白棋，落子须夹住至少一个对方棋子。"""
+
+    SIZE = 8
+    DIRECTIONS = (
+        (-1, -1), (-1, 0), (-1, 1), (0, -1),
+        (0, 1), (1, -1), (1, 0), (1, 1),
+    )
+
+    def setup(self, board: Board) -> None:
+        if board.size != self.SIZE:
+            raise ValueError("黑白棋使用 8×8 棋盘。")
+        board.place(3, 3, Stone.WHITE)
+        board.place(4, 4, Stone.WHITE)
+        board.place(3, 4, Stone.BLACK)
+        board.place(4, 3, Stone.BLACK)
+
+    @classmethod
+    def legal_moves(cls, position: Position, stone: Stone) -> dict[Point, tuple[Point, ...]]:
+        """从只读盘面计算合法落点和各自的翻子集合。"""
+        moves = {}
+        for row, cells in enumerate(position):
+            for col, cell in enumerate(cells):
+                if cell is None and (flips := cls._flips(position, row, col, stone)):
+                    moves[row, col] = flips
+        return moves
+
+    @classmethod
+    def _flips(cls, position: Position, row: int, col: int, stone: Stone) -> tuple[Point, ...]:
+        opponent = stone.opponent()
+        captured: list[Point] = []
+        for dr, dc in cls.DIRECTIONS:
+            r, c = row + dr, col + dc
+            line: list[Point] = []
+            while 0 <= r < len(position) and 0 <= c < len(position):
+                cell = position[r][c]
+                if cell is not opponent:
+                    # 只有连续对方棋子的另一端接到己方棋子，才翻转整段。
+                    if cell is stone:
+                        captured.extend(line)
+                    break
+                line.append((r, c))
+                r, c = r + dr, c + dc
+        return tuple(captured)
+
+    def play(self, board: Board, row: int, col: int, stone: Stone) -> RuleResult:
+        if not board.contains(row, col):
+            raise ValueError("落子坐标超出棋盘。")
+        if board.at(row, col) is not None:
+            raise ValueError("该位置已有棋子。")
+        captured = self._flips(board.snapshot(), row, col, stone)
+        if not captured:
+            raise ValueError("黑白棋落子必须夹住至少一枚对方棋子。")
+
+        board.place(row, col, stone)
+        for r, c in captured:
+            board.flip(r, c)
+
+        position = board.snapshot()
+        opponent = stone.opponent()
+        if self.legal_moves(position, opponent):
+            return RuleResult()
+        if self.legal_moves(position, stone):
+            return RuleResult(skipped=opponent)
+
+        black = sum(line.count(Stone.BLACK) for line in position)
+        white = sum(line.count(Stone.WHITE) for line in position)
+        if black == white:
+            return RuleResult(draw=True)
+        return RuleResult(winner=Stone.BLACK if black > white else Stone.WHITE)
 
 
 def _neighbors(size: int, point: Point) -> Iterator[Point]:

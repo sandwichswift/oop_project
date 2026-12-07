@@ -12,7 +12,7 @@ class Console:
     """先构造命令表，再将输入交给控制器和视图组件。"""
 
     HELP = (
-        '命令：new <gomoku|go> <8–19>，restart，move <行> <列>，pass（围棋），'
+        '命令：new <gomoku|go|othello> <尺寸>（黑白棋固定 8），restart，move <行> <列>，pass（围棋），'
         'undo，resign，save "<路径>"，load "<路径>"，status，help on/off，quit。'
         ' 行列从 1 开始。围棋虚着前请在行棋中提去死子。'
     )

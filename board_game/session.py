@@ -1,7 +1,7 @@
 """对局状态、棋种工厂和棋谱重放。"""
 
 from .model import Action, Board, GameRecord, GameView, GoScore, Phase, Stone, UNDO_LIMIT
-from .rules import GameRules, GoRules, GomokuRules, RuleResult
+from .rules import GameRules, GoRules, GomokuRules, OthelloRules, RuleResult
 
 
 class GameSession:
@@ -10,6 +10,7 @@ class GameSession:
     def __init__(self, game_type: str, board: Board, rules: GameRules, undo_used: int = 0):
         self._game_type = game_type
         self._board = board
+        rules.setup(board)
         self._rules = rules
         self._undo_used = undo_used
         self._actions: list[Action] = []
@@ -18,6 +19,7 @@ class GameSession:
         self._phase = Phase.PLAYING
         self._winner: Stone | None = None
         self._score: GoScore | None = None
+        self._skipped: Stone | None = None
 
     @property
     def phase(self) -> Phase:
@@ -51,18 +53,22 @@ class GameSession:
         # 胜方由规则返回，围棋的结算结果可能与最后行动的一方不同。
         self._score = result.score
         self._winner = result.winner
+        self._skipped = result.skipped
         if self._winner is not None:
             self._phase = Phase.WON
         elif result.draw:
             self._phase = Phase.DRAW
-        self._turn = stone.opponent() if self._phase is Phase.PLAYING else None
+        # 当对方无合法步而本方仍可走时，自动跳过对方并保留本方轮次。
+        self._turn = None
+        if self._phase is Phase.PLAYING:
+            self._turn = stone if result.skipped is not None else stone.opponent()
 
     def view(self) -> GameView:
         """创建某一时刻的对局快照，供界面显示和测试断言使用。"""
         return GameView(
             self._game_type, self._board.snapshot(), self._turn, self._phase,
             self._winner, self._rules.allows_pass, self._score, self._resigned,
-            UNDO_LIMIT - self._undo_used,
+            UNDO_LIMIT - self._undo_used, self._skipped,
         )
 
     def record(self) -> GameRecord:
@@ -75,11 +81,11 @@ class GameFactory:
 
     def __init__(self) -> None:
         # 登记规则构造器，每局独占围棋的重复局面和虚着记录。
-        self._rules = {"gomoku": GomokuRules, "go": GoRules}
+        self._rules = {"gomoku": GomokuRules, "go": GoRules, "othello": OthelloRules}
 
     def create(self, game_type: str, size: int, *, undo_used: int = 0) -> GameSession:
         if game_type not in self._rules:
-            raise ValueError("未知棋种，请选择五子棋或围棋。")
+            raise ValueError("未知棋种，请选择五子棋、围棋或黑白棋。")
         return GameSession(game_type, Board(size), self._rules[game_type](), undo_used)
 
     def replay(self, record: GameRecord) -> GameSession:

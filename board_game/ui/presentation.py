@@ -2,7 +2,7 @@
 
 from ..model import GameView, Phase, Stone
 
-GAME_NAMES = {"gomoku": "五子棋", "go": "围棋"}
+GAME_NAMES = {"gomoku": "五子棋", "go": "围棋", "othello": "黑白棋"}
 
 
 def status_text(view: GameView) -> str:
@@ -11,10 +11,18 @@ def status_text(view: GameView) -> str:
     if view.phase is Phase.WON:
         winner = "黑方" if view.winner is Stone.BLACK else "白方"
         return f"{winner}获胜" if view.resigned is None else f"{winner}获胜（对方认输）"
-    return "黑方行棋" if view.turn is Stone.BLACK else "白方行棋"
+    current = "黑方行棋" if view.turn is Stone.BLACK else "白方行棋"
+    if view.skipped is not None:
+        skipped = "黑方" if view.skipped is Stone.BLACK else "白方"
+        return f"{skipped}无合法步，自动弃权。{current}"
+    return current
 
 
 def score_text(view: GameView) -> str:
+    if view.game_type == "othello":
+        black = sum(row.count(Stone.BLACK) for row in view.cells)
+        white = sum(row.count(Stone.WHITE) for row in view.cells)
+        return f"黑 {black} 子　白 {white} 子"
     score = view.score
     if score is None:
         return ""

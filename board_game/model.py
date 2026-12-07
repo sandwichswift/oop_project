@@ -69,6 +69,13 @@ class Board:
         self._cells[row][col] = None
         self._occupied -= 1
 
+    def flip(self, row: int, col: int) -> None:
+        """翻转已占用格点的棋色，占用数量保持不变。"""
+        stone = self.at(row, col)
+        if stone is None:
+            raise ValueError("不能翻转空位。")
+        self._cells[row][col] = stone.opponent()
+
     def snapshot(self) -> tuple[tuple[Stone | None, ...], ...]:
         """将各行复制成不可变元组，让已发出的局面独立于后续落子。"""
         return tuple(tuple(row) for row in self._cells)
@@ -111,6 +118,7 @@ class GameView:
     score: GoScore | None = None
     resigned: Stone | None = None
     undo_remaining: int = UNDO_LIMIT
+    skipped: Stone | None = None
 
     @property
     def size(self) -> int:
@@ -122,7 +130,7 @@ Action = tuple[int, int] | Literal["pass", "resign"]
 
 @dataclass(frozen=True)
 class GameRecord:
-    """从空盘出发的有效棋谱，用于悔棋回放和版本化存档。"""
+    """从棋种规定的初始盘面出发的有效棋谱。"""
 
     game_type: str
     size: int
