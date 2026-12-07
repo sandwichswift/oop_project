@@ -1,8 +1,19 @@
 """两个客户端共用的状态与计分文案。"""
 
-from ..model import GameView, Phase, Stone
+from ..model import GameView, Participant, Phase, Stone
 
 GAME_NAMES = {"gomoku": "五子棋", "go": "围棋", "othello": "黑白棋"}
+
+
+PLAYER_NAMES = {
+    Participant.HUMAN: "玩家",
+    Participant.AI1: "一级 AI",
+    Participant.AI2: "二级 AI",
+}
+
+
+def players_text(view: GameView) -> str:
+    return f"黑方 {PLAYER_NAMES[view.players.black]} · 白方 {PLAYER_NAMES[view.players.white]}"
 
 
 def status_text(view: GameView) -> str:

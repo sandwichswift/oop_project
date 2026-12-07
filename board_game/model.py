@@ -101,6 +101,27 @@ class GoScore:
         return self.white_stones + self.white_area + self.komi
 
 
+class Participant(Enum):
+    """对局一侧的行动来源，登录身份由后续账户功能关联。"""
+
+    HUMAN = "human"
+    AI1 = "ai1"
+    AI2 = "ai2"
+
+
+@dataclass(frozen=True)
+class Players:
+    black: Participant = Participant.HUMAN
+    white: Participant = Participant.HUMAN
+
+    def at(self, stone: Stone) -> Participant:
+        return self.black if stone is Stone.BLACK else self.white
+
+    @property
+    def all_ai(self) -> bool:
+        return self.black is not Participant.HUMAN and self.white is not Participant.HUMAN
+
+
 # 双方共享次数。每次成功撤销一手才扣除次数，重开后重置。
 UNDO_LIMIT = 3
 
@@ -119,6 +140,7 @@ class GameView:
     resigned: Stone | None = None
     undo_remaining: int = UNDO_LIMIT
     skipped: Stone | None = None
+    players: Players = Players()
 
     @property
     def size(self) -> int:
@@ -136,3 +158,4 @@ class GameRecord:
     size: int
     actions: tuple[Action, ...]
     undo_used: int = 0
+    players: Players = Players()

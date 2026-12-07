@@ -3,9 +3,10 @@
 import shlex
 from typing import TextIO
 
+from ..ai import choose_move
 from ..game import ActionResult, GameController
-from ..model import GameView, Stone
-from .presentation import GAME_NAMES, score_text, status_text
+from ..model import GameView, Participant, Players, Stone
+from .presentation import GAME_NAMES, players_text, score_text, status_text
 
 
 class Console:
@@ -14,22 +15,28 @@ class Console:
     HELP = (
         '命令：new <gomoku|go|othello> <尺寸>（黑白棋固定 8），restart，move <行> <列>，pass（围棋），'
         'undo，resign，save "<路径>"，load "<路径>"，status，help on/off，quit。'
-        ' 行列从 1 开始。围棋虚着前请在行棋中提去死子。'
+        ' 行列从 1 开始。围棋虚着前请在行棋中提去死子。\n'
+        'AI 对战：new othello 8 <黑方角色> <白方角色>，角色为 human、ai1 或 ai2。'
+        ' step 单步，auto on/off 开始或暂停自动行棋，Ctrl+C 暂停连续 AI。'
     )
 
     def __init__(self, controller: GameController, source: TextIO, output: TextIO):
+        self._controller = controller
+        self._auto_ai = False
         self._source = source
         self._output = output
         self._help_visible = True
         self._commands = {
-            "new": (2, lambda game, size: controller.new_game(game.lower(), int(size))),
-            "restart": (0, controller.restart),
+            "new": ((2, 4), self._new_game),
+            "restart": (0, lambda: self._prepare_match(controller.restart())),
             "move": (2, lambda row, col: controller.play(int(row) - 1, int(col) - 1)),
             "pass": (0, controller.pass_turn),
-            "undo": (0, controller.undo),
+            "undo": (0, self._undo),
             "resign": (0, controller.resign),
             "save": (1, controller.save),
-            "load": (1, controller.load),
+            "load": (1, lambda path: self._prepare_match(controller.load(path))),
+            "step": (0, self._step_ai),
+            "auto": (1, self._set_auto),
             "status": (0, controller.status),
             "help": (1, self._toggle_help),
         }
@@ -38,6 +45,7 @@ class Console:
         self._write("棋类对战平台。")
         self._write(self.HELP)
         while True:
+            self._run_ai()
             print("> ", end="", file=self._output, flush=True)
             try:
                 line = self._source.readline()
@@ -72,8 +80,10 @@ class Console:
             self._write("错误：未知命令或 quit 带有参数。")
             return True
         count, execute = entry
-        if len(arguments) != count:
-            self._write(f"错误：{command} 需要 {count} 个参数。")
+        accepted = count if isinstance(count, tuple) else (count,)
+        if len(arguments) not in accepted:
+            counts = " 或 ".join(map(str, accepted))
+            self._write(f"错误：{command} 需要 {counts} 个参数。")
             return True
         try:
             result = execute(*arguments)
@@ -82,6 +92,51 @@ class Console:
             return True
         self._display(result)
         return True
+
+    def _new_game(
+        self, game: str, size: str, black: str = "human", white: str = "human",
+    ) -> ActionResult:
+        try:
+            players = Players(Participant(black.lower()), Participant(white.lower()))
+        except ValueError:
+            return ActionResult(False, "执棋角色须为 human、ai1 或 ai2。", None)
+        return self._prepare_match(self._controller.new_game(game.lower(), int(size), players))
+
+    def _prepare_match(self, result: ActionResult) -> ActionResult:
+        if result.ok and result.view is not None:
+            # 人机对战默认自动响应；纯 AI 对战先留在命令提示符，便于单步观看。
+            self._auto_ai = not result.view.players.all_ai
+        return result
+
+    def _undo(self) -> ActionResult:
+        result = self._controller.undo()
+        if result.ok and self._controller.ai_turn() is not None:
+            self._auto_ai = False
+            return ActionResult(True, result.message + "输入 step 或 auto on 继续 AI。", result.view)
+        return result
+
+    def _step_ai(self) -> ActionResult:
+        turn = self._controller.ai_turn()
+        if turn is None:
+            return ActionResult(False, "当前没有等待行动的 AI。", None)
+        return self._controller.play_ai(turn, *choose_move(turn))
+
+    def _set_auto(self, mode: str) -> ActionResult:
+        if mode not in ("on", "off"):
+            return ActionResult(False, "请输入 auto on 或 auto off。", None)
+        self._auto_ai = mode == "on"
+        return ActionResult(True, "AI 自动行棋已启用。" if self._auto_ai else "AI 已暂停。", None)
+
+    def _run_ai(self) -> None:
+        try:
+            while self._auto_ai and self._controller.ai_turn() is not None:
+                result = self._step_ai()
+                self._display(result)
+                if not result.ok:
+                    self._auto_ai = False
+        except KeyboardInterrupt:
+            self._auto_ai = False
+            self._write("AI 已暂停，可输入 auto on 继续。")
 
     def _toggle_help(self, mode: str) -> ActionResult:
         if mode not in ("on", "off"):
@@ -103,6 +158,8 @@ class Console:
             f"{GAME_NAMES[view.game_type]} {view.size}×{view.size}  "
             f"{status_text(view)}  剩余悔棋 {view.undo_remaining} 次"
         )
+        if view.game_type == "othello":
+            self._write(players_text(view))
         self._write("   " + " ".join(f"{col:2}" for col in range(1, view.size + 1)))
         glyphs = {Stone.BLACK: "X", Stone.WHITE: "O", None: "."}
         for row, cells in enumerate(view.cells, start=1):

@@ -1,11 +1,14 @@
 """构建 Tkinter 窗口，将鼠标与按钮事件转换为控制器操作。"""
 
+from concurrent.futures import Future, ThreadPoolExecutor
 import tkinter as tk
 from tkinter import filedialog, ttk
 
+from ..ai import AiTurn, choose_move
 from ..game import ActionResult, GameController
-from ..model import GameView, Phase, Stone
-from .presentation import GAME_NAMES, score_text, status_text
+from ..model import GameView, Participant, Phase, Players, Stone
+from ..rules import Point
+from .presentation import GAME_NAMES, PLAYER_NAMES, players_text, score_text, status_text
 
 
 class BoardCanvas(tk.Canvas):
@@ -96,9 +99,20 @@ class GameWindow:
         self._status = tk.StringVar(root, "尚未开局")
         self._feedback = tk.StringVar(root, "请选择棋种和棋盘大小，然后开局。")
         self._show_help = tk.BooleanVar(root, True)
+        self._role_options = {label: role for role, label in PLAYER_NAMES.items()}
+        self._black_role = tk.StringVar(root, PLAYER_NAMES[Participant.HUMAN])
+        self._white_role = tk.StringVar(root, PLAYER_NAMES[Participant.HUMAN])
+        self._players_text = tk.StringVar(root, "")
+        self._ai_paused = False
+        self._ai_timer: str | None = None
+        self._ai_job: tuple[AiTurn, Future[Point]] | None = None
+        self._ai_worker = ThreadPoolExecutor(max_workers=1)
+        self._closed = False
+        root.bind("<Destroy>", self._close, add="+")
         root.title("棋类对战平台")
         root.resizable(False, False)
         self._build(root)
+        self._sync_size()
 
     def _build(self, root: tk.Tk | tk.Toplevel) -> None:
         """依次构造工具栏、棋盘、对局状态、操作反馈和帮助提示。"""
@@ -138,13 +152,29 @@ class GameWindow:
         ttk.Button(actions, text="读取", command=self._load).pack(side="left")
         ttk.Label(actions, textvariable=self._details).pack(side="right")
 
+        opponents = ttk.Frame(panel)
+        opponents.grid(row=2, sticky="ew", pady=(0, 8))
+        self._role_pickers = []
+        for side, role in (("黑方", self._black_role), ("白方", self._white_role)):
+            ttk.Label(opponents, text=side).pack(side="left", padx=(0, 4))
+            picker = ttk.Combobox(
+                opponents, textvariable=role, values=tuple(self._role_options), width=9,
+            )
+            picker.pack(side="left", padx=(0, 8))
+            self._role_pickers.append(picker)
+        self._ai_button = ttk.Button(
+            opponents, text="暂停 AI", command=self._toggle_ai, state="disabled",
+        )
+        self._ai_button.pack(side="right")
+
         self.board = BoardCanvas(panel, self._play)
-        self.board.grid(row=2)
-        ttk.Label(panel, textvariable=self._status).grid(row=3, sticky="w", pady=(10, 0))
-        ttk.Label(panel, textvariable=self._feedback, wraplength=460).grid(row=4, sticky="w")
+        self.board.grid(row=3)
+        ttk.Label(panel, textvariable=self._status).grid(row=4, sticky="w", pady=(10, 0))
+        ttk.Label(panel, textvariable=self._players_text).grid(row=5, sticky="w")
+        ttk.Label(panel, textvariable=self._feedback, wraplength=460).grid(row=6, sticky="w")
         self._help = ttk.Label(panel, text="点击棋盘交叉点落子，黑方先行。")
-        self._help.grid(row=5, sticky="w")
-        ttk.Label(panel, textvariable=self._score).grid(row=6, sticky="w")
+        self._help.grid(row=7, sticky="w")
+        ttk.Label(panel, textvariable=self._score).grid(row=8, sticky="w")
 
     def _toggle_help(self) -> None:
         if self._show_help.get():
@@ -156,22 +186,44 @@ class GameWindow:
     def _sync_size(self, event: tk.Event | None = None) -> None:
         othello = self._game_types[self._game.get()] == "othello"
         self._size_picker["state"] = "disabled" if othello else "readonly"
+        for picker in self._role_pickers:
+            picker["state"] = "readonly" if othello else "disabled"
         if othello:
             self._size.set("8")
 
     def _start(self) -> None:
         self._sync_size()
         game_type = self._game_types[self._game.get()]
-        self._render(self._controller.new_game(game_type, int(self._size.get())))
+        players = Players()
+        if game_type == "othello":
+            players = Players(
+                self._role_options[self._black_role.get()],
+                self._role_options[self._white_role.get()],
+            )
+        self._render_new_match(self._controller.new_game(game_type, int(self._size.get()), players))
 
     def _restart(self) -> None:
-        self._render(self._controller.restart())
+        self._render_new_match(self._controller.restart())
+
+    def _render_new_match(self, result: ActionResult) -> None:
+        if result.ok and result.view is not None:
+            self._ai_paused = False
+            self._game.set(GAME_NAMES[result.view.game_type])
+            self._size.set(str(result.view.size))
+            self._sync_size()
+            self._black_role.set(PLAYER_NAMES[result.view.players.black])
+            self._white_role.set(PLAYER_NAMES[result.view.players.white])
+        self._render(result)
 
     def _pass(self) -> None:
         self._render(self._controller.pass_turn())
 
     def _undo(self) -> None:
-        self._render(self._controller.undo())
+        result = self._controller.undo()
+        if result.ok and self._controller.ai_turn() is not None:
+            # 让玩家先看到悔棋结果，再决定何时让 AI 重新走这一步。
+            self._ai_paused = True
+        self._render(result)
 
     def _resign(self) -> None:
         self._render(self._controller.resign())
@@ -192,12 +244,7 @@ class GameWindow:
             filetypes=[("棋局（JSON）", "*.json"), ("所有文件", "*.*")],
         )
         if path:
-            result = self._controller.load(path)
-            if result.ok and result.view is not None:
-                self._game.set(GAME_NAMES[result.view.game_type])
-                self._size.set(str(result.view.size))
-                self._sync_size()
-            self._render(result)
+            self._render_new_match(self._controller.load(path))
         else:
             self._feedback.set("已取消读取。")
 
@@ -226,8 +273,67 @@ class GameWindow:
         undo, resign, save = self._game_buttons
         active = view.phase is Phase.PLAYING
         undo["state"] = "normal" if active else "disabled"
-        resign["state"] = "normal" if active else "disabled"
+        human_turn = active and view.turn is not None and view.players.at(view.turn) is Participant.HUMAN
+        resign["state"] = "normal" if human_turn else "disabled"
+        self._ai_button["state"] = "normal" if active and view.players != Players() else "disabled"
         save["state"] = "normal"
         self._details.set(f"{GAME_NAMES[view.game_type]} · 悔棋余 {view.undo_remaining} 次")
         self._score.set(score_text(view))
         self._status.set(status_text(view))
+        self._players_text.set(players_text(view) if view.game_type == "othello" else "")
+        self._show_ai_state()
+        self._schedule_ai()
+
+    def _show_ai_state(self) -> None:
+        self._ai_button["text"] = "继续 AI" if self._ai_paused else "暂停 AI"
+
+    def _toggle_ai(self) -> None:
+        self._ai_paused = not self._ai_paused
+        self._show_ai_state()
+        self._schedule_ai()
+
+    def _schedule_ai(self) -> None:
+        if self._closed or self._ai_paused or self._ai_timer is not None:
+            return
+        if self._ai_job is not None or self._controller.ai_turn() is not None:
+            delay = 25 if self._ai_job is not None else 220
+            self._ai_timer = self._root.after(delay, self._poll_ai)
+
+    def _poll_ai(self) -> None:
+        self._ai_timer = None
+        if self._closed or self._ai_paused:
+            return
+        current = self._controller.ai_turn()
+        if self._ai_job is None:
+            if current is not None:
+                self._ai_job = (current, self._ai_worker.submit(choose_move, current))
+        else:
+            request, future = self._ai_job
+            valid = current is not None and request.revision is current.revision
+            if not valid:
+                future.cancel()
+            if future.done():
+                self._ai_job = None
+                if valid:
+                    # 工作线程只负责选点，提交、渲染和错误反馈均留在 Tk 主线程。
+                    try:
+                        point = future.result()
+                    except Exception as error:
+                        self._ai_paused = True
+                        self._show_ai_state()
+                        self._feedback.set(f"AI 计算失败：{error}")
+                        return
+                    result = self._controller.play_ai(request, *point)
+                    if not result.ok:
+                        self._ai_paused = True
+                        self._show_ai_state()
+                    self._render(result)
+        self._schedule_ai()
+
+    def _close(self, event: tk.Event) -> None:
+        if event.widget is not self._root:
+            return
+        self._closed = True
+        if self._ai_timer is not None:
+            self._root.after_cancel(self._ai_timer)
+        self._ai_worker.shutdown(wait=False, cancel_futures=True)

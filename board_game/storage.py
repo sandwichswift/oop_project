@@ -5,13 +5,14 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .model import GameRecord, UNDO_LIMIT
+from .model import GameRecord, Participant, Players, UNDO_LIMIT
 
 
 class GameRepository:
     """将棋谱与本局已使用的悔棋次数保存为独立文件。"""
 
     VERSION = 1
+    AI_VERSION = 2
 
     def save(self, filename: str | Path, record: GameRecord) -> None:
         path = Path(filename)
@@ -22,6 +23,9 @@ class GameRepository:
             "undo_used": record.undo_used,
             "actions": record.actions,
         }
+        if record.players != Players():
+            payload["version"] = self.AI_VERSION
+            payload["players"] = [record.players.black.value, record.players.white.value]
         temporary = None
         try:
             # 同目录临时文件写完并关闭后再替换目标，避免中途中断留下半份存档。
@@ -46,12 +50,26 @@ class GameRepository:
         except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
             raise ValueError("文件不是有效的 UTF-8 JSON 存档。") from error
 
-        if not isinstance(payload, dict) or payload.keys() != {
-            "version", "game", "size", "undo_used", "actions"
-        }:
+        if not isinstance(payload, dict):
             raise ValueError("存档字段不完整或不符合格式。")
-        if type(payload["version"]) is not int or payload["version"] != self.VERSION:
+        version = payload.get("version")
+        if type(version) is not int or version not in (self.VERSION, self.AI_VERSION):
             raise ValueError("不支持此存档版本。")
+
+        fields = {"version", "game", "size", "undo_used", "actions"}
+        if version == self.AI_VERSION:
+            fields.add("players")
+        if payload.keys() != fields:
+            raise ValueError("存档字段不完整或不符合格式。")
+        players = Players()
+        if version == self.AI_VERSION:
+            roles = payload["players"]
+            if not isinstance(roles, list) or len(roles) != 2:
+                raise ValueError("存档的执棋角色无效。")
+            try:
+                players = Players(Participant(roles[0]), Participant(roles[1]))
+            except ValueError as error:
+                raise ValueError("存档的执棋角色无效。") from error
 
         game, size = payload["game"], payload["size"]
         used, actions = payload["undo_used"], payload["actions"]
@@ -71,4 +89,4 @@ class GameRepository:
                 moves.append(tuple(action))
             else:
                 raise ValueError(f"第 {index} 手的记录格式无效。")
-        return GameRecord(game, size, tuple(moves), used)
+        return GameRecord(game, size, tuple(moves), used, players)

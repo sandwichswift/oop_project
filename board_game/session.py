@@ -1,18 +1,22 @@
 """对局状态、棋种工厂和棋谱重放。"""
 
-from .model import Action, Board, GameRecord, GameView, GoScore, Phase, Stone, UNDO_LIMIT
+from .model import Action, Board, GameRecord, GameView, GoScore, Participant, Phase, Players, Stone, UNDO_LIMIT
 from .rules import GameRules, GoRules, GomokuRules, OthelloRules, RuleResult
 
 
 class GameSession:
     """持有单局的棋盘和规则策略，统一管理轮次与终局状态。"""
 
-    def __init__(self, game_type: str, board: Board, rules: GameRules, undo_used: int = 0):
+    def __init__(
+        self, game_type: str, board: Board, rules: GameRules,
+        undo_used: int = 0, players: Players = Players(),
+    ):
         self._game_type = game_type
         self._board = board
         rules.setup(board)
         self._rules = rules
         self._undo_used = undo_used
+        self._players = players
         self._actions: list[Action] = []
         self._resigned: Stone | None = None
         self._turn: Stone | None = Stone.BLACK
@@ -24,6 +28,10 @@ class GameSession:
     @property
     def phase(self) -> Phase:
         return self._phase
+
+    @property
+    def is_ai_turn(self) -> bool:
+        return self._turn is not None and self._players.at(self._turn) is not Participant.HUMAN
 
     def play(self, row: int, col: int) -> None:
         """提交当前玩家的一手棋。规则校验成功后才更新对局状态。"""
@@ -68,12 +76,14 @@ class GameSession:
         return GameView(
             self._game_type, self._board.snapshot(), self._turn, self._phase,
             self._winner, self._rules.allows_pass, self._score, self._resigned,
-            UNDO_LIMIT - self._undo_used, self._skipped,
+            UNDO_LIMIT - self._undo_used, self._skipped, self._players,
         )
 
     def record(self) -> GameRecord:
         """生成不可变棋谱，供存档与悔棋共用。"""
-        return GameRecord(self._game_type, self._board.size, tuple(self._actions), self._undo_used)
+        return GameRecord(
+            self._game_type, self._board.size, tuple(self._actions), self._undo_used, self._players,
+        )
 
 
 class GameFactory:
@@ -83,14 +93,20 @@ class GameFactory:
         # 登记规则构造器，每局独占围棋的重复局面和虚着记录。
         self._rules = {"gomoku": GomokuRules, "go": GoRules, "othello": OthelloRules}
 
-    def create(self, game_type: str, size: int, *, undo_used: int = 0) -> GameSession:
+    def create(
+        self, game_type: str, size: int, *, undo_used: int = 0, players: Players = Players(),
+    ) -> GameSession:
         if game_type not in self._rules:
             raise ValueError("未知棋种，请选择五子棋、围棋或黑白棋。")
-        return GameSession(game_type, Board(size), self._rules[game_type](), undo_used)
+        if game_type != "othello" and players != Players():
+            raise ValueError("目前 AI 对战支持黑白棋。")
+        return GameSession(game_type, Board(size), self._rules[game_type](), undo_used, players)
 
     def replay(self, record: GameRecord) -> GameSession:
         """逐手重建棋盘、提子、劫、虚着和终局，同时校验存档中的每一手。"""
-        session = self.create(record.game_type, record.size, undo_used=record.undo_used)
+        session = self.create(
+            record.game_type, record.size, undo_used=record.undo_used, players=record.players,
+        )
         for index, action in enumerate(record.actions, start=1):
             try:
                 if action == "pass":
