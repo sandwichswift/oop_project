@@ -1,6 +1,6 @@
 # 棋类对战平台
 
-面向对象程序设计大作业第二阶段 W4 前三项。五子棋和围棋支持 8×8 至 19×19 棋盘，黑白棋使用固定 8×8 棋盘。两种客户端共用规则和控制器，支持重开、悔棋、认输、存读档与提示开关。围棋可以虚着，黑白棋由系统自动处理无合法步时的弃权。
+面向对象程序设计大作业第二阶段。五子棋和围棋支持 8×8 至 19×19 棋盘，黑白棋使用固定 8×8 棋盘。两种客户端共用规则和控制器，支持重开、悔棋、认输、存读档与提示开关。围棋可以虚着，黑白棋由系统自动处理无合法步时的弃权。
 
 ## 启动
 
@@ -27,6 +27,12 @@ new othello 8 human ai2
 new othello 8 ai1 ai2
 ```
 
+## 账户和回放
+
+桌面版通过「黑方账户」「白方账户」分别注册或登录，开局时确定本局身份，结算后显示场次和胜场。保存文件同时包含棋谱与录像，可用「打开录像」查看前后步骤。
+
+控制台用 `register black 用户名` 或 `login white 用户名` 登录，密码按下一条提示输入。输入 `replay "棋局.json"` 打开只读回放，用 `next`、`prev` 切换，`live` 返回原对局。账户库默认位于用户目录的 `.board-game-platform/accounts.sqlite3`，可通过 `--accounts-file` 指定。
+
 ## 文件结构
 
 | 位置 | 内容 |
@@ -36,7 +42,8 @@ new othello 8 ai1 ai2
 | `board_game/rules.py` | 共用规则接口及五子棋、围棋、黑白棋策略 |
 | `board_game/ai.py` | 黑白棋合法步随机策略、局面评分策略和只读计算请求 |
 | `board_game/session.py`、`game.py` | 对局会话、棋谱重放和共用控制器 |
-| `board_game/storage.py` | JSON 棋谱解析和文件写入 |
+| `board_game/storage.py` | 兼容 v1–v3 的 JSON 棋谱与录像读写 |
+| `board_game/accounts.py` | 本地 SQLite 账户库、认证与结算 |
 | `board_game/ui/` | Tkinter 界面、控制台及共用显示文本 |
 | `tests/`、`docs/` | 自动化测试、设计文档和演示 |
 
@@ -66,8 +73,9 @@ python -c "import sys; sys.path.insert(0, 'tests'); from test_ai import benchmar
 
 `GameFactory` 负责装配规则和初始盘面。`OthelloRules` 在合法落子后告知会话是否跳过对方。AI 两级复用同一合法步生成器，控制器用局面版本拒绝在重开、读档或悔棋后失效的结果。GUI 的 AI 选点在工作线程执行，落子与渲染由 Tk 主线程处理。
 
-v1 棋谱继续读取，默认恢复为两位玩家。v2 增加黑、白双方的角色，恢复时按动作重放，翻子与自动弃权由规则重新生成。后续录像格式将增加对局 ID、账户关联和事件序列，兼容 v1、v2。账户结算按对局 ID 去重，登录者胜局计场次与胜场、平局只计场次，回放不写战绩。
+v3 保存黑白角色、对局及账户编号、有效棋谱和录像事件。v1、v2 存档可以继续读取与回放。两侧战绩按对局 ID 去重，回放期间的操作只改变观看位置。完整测试集包含 39 项用例。
 
+- [最终设计文档 Markdown](docs/final-design.md) · [PDF](docs/final-design.pdf) · [第二阶段演示视频（1 分 22 秒）](docs/demo/stage2.mp4)
 - [第一阶段设计文档（详细 UML 类图、课程设计模式与验收记录）](docs/stage1-design.md) · [PDF 版](docs/stage1-design.pdf)
 - [第一阶段演示视频](docs/demo/stage1.mp4)
 - [W1 设计记录](docs/w1-design.md) · [W2 设计记录](docs/w2-design.md)
