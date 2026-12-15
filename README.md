@@ -75,7 +75,7 @@ python -c "import sys; sys.path.insert(0, 'tests'); from test_ai import benchmar
 
 v3 保存黑白角色、对局及账户编号、有效棋谱和录像事件。v1、v2 存档可以继续读取与回放。两侧战绩按对局 ID 去重，回放期间的操作只改变观看位置。完整测试集包含 39 项用例。
 
-- [最终设计文档 Markdown](docs/final-design.md) · [PDF](docs/final-design.pdf) · [第二阶段演示视频（1 分 22 秒）](docs/demo/stage2.mp4)
+- [最终设计文档 Markdown](docs/final-design.md) · [PDF](docs/final-design.pdf) · [清华网盘演示视频（1 分 22 秒）](https://cloud.tsinghua.edu.cn/f/26652e1622214443a24b/)
 - [第一阶段设计文档（详细 UML 类图、课程设计模式与验收记录）](docs/stage1-design.md) · [PDF 版](docs/stage1-design.pdf)
 - [第一阶段演示视频](docs/demo/stage1.mp4)
 - [W1 设计记录](docs/w1-design.md) · [W2 设计记录](docs/w2-design.md)

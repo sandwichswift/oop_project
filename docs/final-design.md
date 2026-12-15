@@ -6,7 +6,7 @@ lang: zh-CN
 
 ## 1 交付与运行
 
-项目以第一阶段发布标签 `stage1-final` 为基线，第二阶段开发记录位于 `stage2` 分支，交付标签为 `stage2-final`。交付包含可运行代码、测试、本文和桌面实机演示视频。[GitHub 仓库](https://github.com/sandwichswift/oop_project) · [第一阶段归档](stage1-design.md) · [第二阶段演示视频](demo/stage2.mp4)
+项目以第一阶段发布标签 `stage1-final` 为基线，第二阶段开发记录位于 `stage2` 分支，交付标签为 `stage2-final`。交付包含可运行代码、测试、本文和桌面实机演示视频。[GitHub 仓库](https://github.com/sandwichswift/oop_project) · [第一阶段归档](stage1-design.md) · [清华网盘演示视频](https://cloud.tsinghua.edu.cn/f/26652e1622214443a24b/)
 
 在仓库根目录运行以下命令。验收环境为 Windows、Python 3.13 和 Tk 8.6，程序使用 Python 标准库。
 
@@ -252,4 +252,4 @@ sequenceDiagram
 
 视频时长 1 分 22 秒，连续记录实际桌面窗口，覆盖两侧账户注册、黑白棋落子翻转、悔棋和战绩、保存与回放、人机与 AI 对 AI、五子棋和围棋。演示使用隔离的本地账户库和临时棋谱。
 
-课程提交时使用最终代码对应的 Git 标签、完整设计文档及不超过 5 分钟的演示视频。清华网盘分享地址待上传后补入。[仓库](https://github.com/sandwichswift/oop_project) · [本地演示视频](demo/stage2.mp4)
+课程提交时使用最终代码对应的 Git 标签、完整设计文档及不超过 5 分钟的演示视频。[仓库](https://github.com/sandwichswift/oop_project) · [清华网盘演示视频](https://cloud.tsinghua.edu.cn/f/26652e1622214443a24b/)
