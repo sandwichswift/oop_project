@@ -102,7 +102,7 @@ class GoScore:
 
 
 class Participant(Enum):
-    """对局一侧的行动来源，登录身份由后续账户功能关联。"""
+    """对局一侧的行动来源，登录身份单独与执棋方关联。"""
 
     HUMAN = "human"
     AI1 = "ai1"
@@ -120,6 +120,17 @@ class Players:
     @property
     def all_ai(self) -> bool:
         return self.black is not Participant.HUMAN and self.white is not Participant.HUMAN
+
+
+@dataclass(frozen=True)
+class AccountProfile:
+    id: str
+    username: str
+    games: int
+    wins: int
+
+
+AccountIds = tuple[str | None, str | None]
 
 
 # 双方共享次数。每次成功撤销一手才扣除次数，重开后重置。
@@ -142,12 +153,15 @@ class GameView:
     skipped: Stone | None = None
     players: Players = Players()
 
+    accounts: tuple[AccountProfile | None, AccountProfile | None] = (None, None)
+
     @property
     def size(self) -> int:
         return len(self.cells)
 
 
 Action = tuple[int, int] | Literal["pass", "resign"]
+GameEvent = Action | Literal["undo"]
 
 
 @dataclass(frozen=True)
@@ -159,3 +173,6 @@ class GameRecord:
     actions: tuple[Action, ...]
     undo_used: int = 0
     players: Players = Players()
+    match_id: str | None = None
+    accounts: AccountIds = (None, None)
+    events: tuple[GameEvent, ...] | None = None

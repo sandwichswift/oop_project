@@ -1,12 +1,14 @@
 """接受键盘命令并输出棋盘的控制台客户端。"""
 
+from getpass import getpass
 import shlex
+import sys
 from typing import TextIO
 
 from ..ai import choose_move
 from ..game import ActionResult, GameController
 from ..model import GameView, Participant, Players, Stone
-from .presentation import GAME_NAMES, players_text, score_text, status_text
+from .presentation import GAME_NAMES, players_text, replay_text, score_text, status_text
 
 
 class Console:
@@ -17,7 +19,9 @@ class Console:
         'undo，resign，save "<路径>"，load "<路径>"，status，help on/off，quit。'
         ' 行列从 1 开始。围棋虚着前请在行棋中提去死子。\n'
         'AI 对战：new othello 8 <黑方角色> <白方角色>，角色为 human、ai1 或 ai2。'
-        ' step 单步，auto on/off 开始或暂停自动行棋，Ctrl+C 暂停连续 AI。'
+        ' step 单步，auto on/off 开始或暂停自动行棋，Ctrl+C 暂停连续 AI。\n'
+        '账户：register/login <black|white> <用户名>，logout <black|white>。\n'
+        '回放：replay "<路径>"，prev，next，live 退出回放。'
     )
 
     def __init__(self, controller: GameController, source: TextIO, output: TextIO):
@@ -38,6 +42,13 @@ class Console:
             "step": (0, self._step_ai),
             "auto": (1, self._set_auto),
             "status": (0, controller.status),
+            "register": (2, lambda side, user: self._authenticate(side, user, register=True)),
+            "login": (2, self._authenticate),
+            "logout": (1, self._logout),
+            "replay": (1, controller.open_replay),
+            "prev": (0, lambda: controller.step_replay(-1)),
+            "next": (0, lambda: controller.step_replay(1)),
+            "live": (0, controller.close_replay),
             "help": (1, self._toggle_help),
         }
 
@@ -92,6 +103,28 @@ class Console:
             return True
         self._display(result)
         return True
+
+    def _authenticate(self, side: str, user: str, *, register: bool = False) -> ActionResult:
+        try:
+            seat = Stone(side.lower())
+        except ValueError:
+            return ActionResult(False, "席位须为 black 或 white。", None)
+        try:
+            if self._source is sys.stdin and self._source.isatty():
+                password = getpass("密码：")
+            else:
+                self._write("密码：")
+                password = self._source.readline().rstrip("\r\n")
+        except (EOFError, KeyboardInterrupt):
+            return ActionResult(False, "已取消密码输入。", None)
+        return self._controller.sign_in(seat, user, password, register=register)
+
+    def _logout(self, side: str) -> ActionResult:
+        try:
+            seat = Stone(side.lower())
+        except ValueError:
+            return ActionResult(False, "席位须为 black 或 white。", None)
+        return self._controller.sign_out(seat)
 
     def _new_game(
         self, game: str, size: str, black: str = "human", white: str = "human",
@@ -149,6 +182,8 @@ class Console:
     def _display(self, result: ActionResult) -> None:
         self._write(result.message if result.ok else f"错误：{result.message}")
         if result.ok and result.view is not None:
+            if result.replay is not None:
+                self._write(replay_text(result.replay))
             self._display_board(result.view)
             if self._help_visible:
                 self._write("输入 help off 隐藏提示，help on 查看命令。")
@@ -158,8 +193,7 @@ class Console:
             f"{GAME_NAMES[view.game_type]} {view.size}×{view.size}  "
             f"{status_text(view)}  剩余悔棋 {view.undo_remaining} 次"
         )
-        if view.game_type == "othello":
-            self._write(players_text(view))
+        self._write(players_text(view))
         self._write("   " + " ".join(f"{col:2}" for col in range(1, view.size + 1)))
         glyphs = {Stone.BLACK: "X", Stone.WHITE: "O", None: "."}
         for row, cells in enumerate(view.cells, start=1):

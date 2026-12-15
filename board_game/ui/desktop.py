@@ -8,7 +8,9 @@ from ..ai import AiTurn, choose_move
 from ..game import ActionResult, GameController
 from ..model import GameView, Participant, Phase, Players, Stone
 from ..rules import Point
-from .presentation import GAME_NAMES, PLAYER_NAMES, players_text, score_text, status_text
+from .presentation import (
+    GAME_NAMES, PLAYER_NAMES, players_text, replay_text, score_text, status_text,
+)
 
 
 class BoardCanvas(tk.Canvas):
@@ -57,6 +59,11 @@ class BoardCanvas(tk.Canvas):
         position = self.position_at(event.x, event.y)
         self._on_move(position)
 
+    def clear(self) -> None:
+        self._size = 0
+        self.delete("all")
+        self.configure(background="#e8bc7b")
+
     def render(self, view: GameView) -> None:
         """用最新快照重绘整个棋盘，开局、重开和落子共用此流程。"""
         self._size = view.size
@@ -103,6 +110,8 @@ class GameWindow:
         self._black_role = tk.StringVar(root, PLAYER_NAMES[Participant.HUMAN])
         self._white_role = tk.StringVar(root, PLAYER_NAMES[Participant.HUMAN])
         self._players_text = tk.StringVar(root, "")
+        self._seats_text = tk.StringVar(root, "下局 · 黑方游客 · 白方游客")
+        self._replay_text = tk.StringVar(root, "")
         self._ai_paused = False
         self._ai_timer: str | None = None
         self._ai_job: tuple[AiTurn, Future[Point]] | None = None
@@ -132,8 +141,10 @@ class GameWindow:
             state="readonly", width=4,
         )
         self._size_picker.pack(side="left")
-        ttk.Button(toolbar, text="开局", command=self._start).pack(side="left", padx=6)
-        ttk.Button(toolbar, text="重开", command=self._restart).pack(side="left")
+        self._start_button = ttk.Button(toolbar, text="开局", command=self._start)
+        self._start_button.pack(side="left", padx=6)
+        self._restart_button = ttk.Button(toolbar, text="重开", command=self._restart, state="disabled")
+        self._restart_button.pack(side="left")
         self._pass_button = ttk.Button(
             toolbar, text="虚着", command=self._pass, state="disabled",
         )
@@ -167,14 +178,41 @@ class GameWindow:
         )
         self._ai_button.pack(side="right")
 
+        self._build_account_buttons(panel)
+        self._build_playback_buttons(panel)
+
         self.board = BoardCanvas(panel, self._play)
-        self.board.grid(row=3)
-        ttk.Label(panel, textvariable=self._status).grid(row=4, sticky="w", pady=(10, 0))
-        ttk.Label(panel, textvariable=self._players_text).grid(row=5, sticky="w")
-        ttk.Label(panel, textvariable=self._feedback, wraplength=460).grid(row=6, sticky="w")
+        self.board.grid(row=6)
+        ttk.Label(panel, textvariable=self._status).grid(row=7, sticky="w", pady=(10, 0))
+        ttk.Label(panel, textvariable=self._players_text, wraplength=460).grid(row=8, sticky="w")
+        ttk.Label(panel, textvariable=self._feedback, wraplength=460).grid(row=9, sticky="w")
         self._help = ttk.Label(panel, text="点击棋盘交叉点落子，黑方先行。")
-        self._help.grid(row=7, sticky="w")
-        ttk.Label(panel, textvariable=self._score).grid(row=8, sticky="w")
+        self._help.grid(row=10, sticky="w")
+        ttk.Label(panel, textvariable=self._score).grid(row=11, sticky="w")
+
+    def _build_account_buttons(self, panel: ttk.Frame) -> None:
+        accounts = ttk.Frame(panel)
+        accounts.grid(row=3, sticky="ew", pady=(0, 8))
+        for side, title in ((Stone.BLACK, "黑方账户"), (Stone.WHITE, "白方账户")):
+            ttk.Button(accounts, text=title, command=lambda side=side: self._account_dialog(side)).pack(
+                side="left", padx=(0, 6),
+            )
+        ttk.Label(accounts, textvariable=self._seats_text, wraplength=285).pack(side="left")
+
+    def _build_playback_buttons(self, panel: ttk.Frame) -> None:
+        playback = ttk.Frame(panel)
+        playback.grid(row=4, sticky="ew", pady=(0, 8))
+        ttk.Button(playback, text="打开录像", command=self._open_replay).pack(side="left", padx=(0, 6))
+        self._playback_buttons = []
+        for label, command in (
+            ("上一步", lambda: self._render(self._controller.step_replay(-1))),
+            ("下一步", lambda: self._render(self._controller.step_replay(1))),
+            ("退出回放", lambda: self._render(self._controller.close_replay())),
+        ):
+            button = ttk.Button(playback, text=label, command=command, state="disabled")
+            button.pack(side="left", padx=(0, 6))
+            self._playback_buttons.append(button)
+        ttk.Label(panel, textvariable=self._replay_text).grid(row=5, sticky="w")
 
     def _toggle_help(self) -> None:
         if self._show_help.get():
@@ -248,6 +286,50 @@ class GameWindow:
         else:
             self._feedback.set("已取消读取。")
 
+    def _open_replay(self) -> None:
+        path = filedialog.askopenfilename(
+            parent=self._root, title="打开录像", filetypes=[("棋局录像（JSON）", "*.json")],
+        )
+        if path:
+            self._render(self._controller.open_replay(path))
+
+    def _account_dialog(self, side: Stone) -> None:
+        dialog = tk.Toplevel(self._root)
+        dialog.title("黑方账户" if side is Stone.BLACK else "白方账户")
+        dialog.transient(self._root)
+        dialog.resizable(False, False)
+        panel = ttk.Frame(dialog, padding=16)
+        panel.grid()
+        ttk.Label(panel, text="用户名").grid(row=0, column=0, padx=(0, 8))
+        username = ttk.Entry(panel)
+        username.grid(row=0, column=1, columnspan=2, sticky="ew")
+        ttk.Label(panel, text="密码").grid(row=1, column=0, padx=(0, 8), pady=6)
+        password = ttk.Entry(panel, show="•")
+        password.grid(row=1, column=1, columnspan=2, sticky="ew")
+        error = tk.StringVar(dialog, "")
+        ttk.Label(panel, textvariable=error, wraplength=300).grid(row=3, columnspan=3, sticky="w")
+
+        def finish(result: ActionResult) -> None:
+            if result.ok:
+                dialog.destroy()
+                self._render(result)
+            else:
+                error.set(result.message)
+                password.delete(0, tk.END)
+                password.focus_set()
+
+        def authenticate(register: bool = False) -> None:
+            finish(self._controller.sign_in(side, username.get(), password.get(), register=register))
+
+        ttk.Button(panel, text="登录", command=authenticate).grid(row=2, column=0)
+        ttk.Button(panel, text="注册", command=lambda: authenticate(True)).grid(row=2, column=1)
+        ttk.Button(
+            panel, text="退出登录", command=lambda: finish(self._controller.sign_out(side)),
+        ).grid(row=2, column=2)
+        dialog.bind("<Return>", lambda event: authenticate())
+        dialog.grab_set()
+        username.focus_set()
+
     def _play(self, position: tuple[int, int] | None) -> None:
         # 点击未映射到交叉点属于界面输入问题，在此直接给出反馈。
         if position is None:
@@ -258,12 +340,31 @@ class GameWindow:
     def _render(self, result: ActionResult) -> None:
         """每次操作都展示反馈，成功时根据返回的局面更新棋盘和状态栏。"""
         self._feedback.set(result.message)
-        view = result.view
-        if not result.ok or view is None:
+        if not result.ok:
+            return
+        black = self._controller.seat_account(Stone.BLACK)
+        white = self._controller.seat_account(Stone.WHITE)
+        self._seats_text.set(
+            f"下局 · 黑方 {black.username if black else '游客'} · 白方 {white.username if white else '游客'}"
+        )
+        view, replay = result.view, result.replay
+        self._replay_text.set(replay_text(replay) if replay is not None else "")
+        previous, following, exit_button = self._playback_buttons
+        previous["state"] = "normal" if replay and replay.index > 0 else "disabled"
+        following["state"] = "normal" if replay and replay.index < replay.total else "disabled"
+        exit_button["state"] = "normal" if replay else "disabled"
+        self._start_button["state"] = "disabled" if replay else "normal"
+        self._restart_button["state"] = "normal" if not replay and view is not None else "disabled"
+        if view is None:
+            self.board.clear()
+            self._status.set("尚未开局")
+            self._players_text.set("")
+            self._details.set("")
+            self._score.set("")
             return
         self.board.render(view)
         self._pass_button["state"] = (
-            "normal" if view.allows_pass and view.phase is Phase.PLAYING else "disabled"
+            "normal" if not replay and view.allows_pass and view.phase is Phase.PLAYING else "disabled"
         )
         self._help["text"] = (
             "点击方格落子，无合法步时自动弃权。" if view.game_type == "othello"
@@ -271,16 +372,16 @@ class GameWindow:
             if view.allows_pass else "点击棋盘交叉点落子，黑方先行。"
         )
         undo, resign, save = self._game_buttons
-        active = view.phase is Phase.PLAYING
+        active = replay is None and view.phase is Phase.PLAYING
         undo["state"] = "normal" if active else "disabled"
         human_turn = active and view.turn is not None and view.players.at(view.turn) is Participant.HUMAN
         resign["state"] = "normal" if human_turn else "disabled"
         self._ai_button["state"] = "normal" if active and view.players != Players() else "disabled"
-        save["state"] = "normal"
+        save["state"] = "disabled" if replay else "normal"
         self._details.set(f"{GAME_NAMES[view.game_type]} · 悔棋余 {view.undo_remaining} 次")
         self._score.set(score_text(view))
         self._status.set(status_text(view))
-        self._players_text.set(players_text(view) if view.game_type == "othello" else "")
+        self._players_text.set(players_text(view))
         self._show_ai_state()
         self._schedule_ai()
 

@@ -1,6 +1,7 @@
 """两个客户端共用的状态与计分文案。"""
 
-from ..model import GameView, Participant, Phase, Stone
+from ..game import ReplayPosition
+from ..model import AccountProfile, GameView, Participant, Phase, Stone
 
 GAME_NAMES = {"gomoku": "五子棋", "go": "围棋", "othello": "黑白棋"}
 
@@ -13,7 +14,28 @@ PLAYER_NAMES = {
 
 
 def players_text(view: GameView) -> str:
-    return f"黑方 {PLAYER_NAMES[view.players.black]} · 白方 {PLAYER_NAMES[view.players.white]}"
+    labels = (
+        account_text(account) if role is Participant.HUMAN else PLAYER_NAMES[role]
+        for role, account in zip((view.players.black, view.players.white), view.accounts, strict=True)
+    )
+    black, white = labels
+    return f"黑方 {black} · 白方 {white}"
+
+
+def account_text(profile: AccountProfile | None) -> str:
+    if profile is None:
+        return "游客"
+    return f"{profile.username}（{profile.games} 局 {profile.wins} 胜）"
+
+
+def replay_text(position: ReplayPosition) -> str:
+    event = position.event
+    if isinstance(event, tuple):
+        row, col = event
+        action = f"落子 {row + 1},{col + 1}"
+    else:
+        action = {None: "开局", "pass": "虚着", "resign": "认输", "undo": "悔棋"}[event]
+    return f"回放 {position.index}/{position.total} · {action}"
 
 
 def status_text(view: GameView) -> str:
